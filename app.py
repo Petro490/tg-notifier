@@ -29,6 +29,10 @@ DEFAULTS = {
     'WORKER_INTERVAL': '20',
     'MAX_ATTEMPTS': '12',
     'ALLOW_UNSIGNED': '0',
+    'SITE_URL': '',
+    'SITE_SECRET': '',
+    'MODE': 'auto',
+    'PULL_INTERVAL': '30',
 }
 
 ALLOWED_TYPES = {'order_paid', 'product_new', 'service_request', 'test'}
@@ -103,8 +107,52 @@ def create_app(environ=None):
         expected = hmac.new(secret.encode('utf-8'), raw, hashlib.sha256).hexdigest()
         return bool(signature) and hmac.compare_digest(expected, signature)
 
+    def site_headers():
+        return {'X-Telegram-Secret': env['SITE_SECRET']}
+
+    def fetch_pending(limit=20):
+        url = '%s/api/telegram/pending' % env['SITE_URL'].rstrip('/')
+        resp = requests.get(url, params={'limit': limit},
+                            headers=site_headers(), timeout=20)
+        resp.raise_for_status()
+        return resp.json().get('items') or []
+
+    def ack_events(ids):
+        url = '%s/api/telegram/ack' % env['SITE_URL'].rstrip('/')
+        requests.post(url, json={'ids': ids}, headers=site_headers(), timeout=20)
+
+    def pull_once():
+        """Забирает события с сайта, отправляет в канал и подтверждает доставку."""
+        items = fetch_pending()
+        sent = []
+        for item in items:
+            ok, error = send(render(item))
+            if not ok:
+                LOG.warning('pull send failed: %s', error)
+                break
+            if item.get('id') is not None:
+                sent.append(item['id'])
+        if sent:
+            ack_events(sent)
+        return len(items), len(sent)
+
     def worker():
         interval = int(env['WORKER_INTERVAL'])
+        mode = env['MODE']
+        if mode == 'auto':
+            mode = 'pull' if env['SITE_URL'] else 'http'
+
+        if mode == 'pull':
+            pause = int(env['PULL_INTERVAL'])
+            while True:
+                try:
+                    total, sent = pull_once()
+                    if total:
+                        LOG.info('pull: %s событий, отправлено %s', total, sent)
+                except Exception as exc:
+                    LOG.warning('pull error: %s', exc)
+                time.sleep(pause)
+
         while True:
             try:
                 for item_id, body, attempts in outbox.due():
@@ -124,8 +172,13 @@ def create_app(environ=None):
 
     @app.get('/healthz')
     def healthz():
+        mode = env['MODE']
+        if mode == 'auto':
+            mode = 'pull' if env['SITE_URL'] else 'http'
         return jsonify({
             'ok': True,
+            'mode': mode,
+            'site': bool(env['SITE_URL']),
             'queue': outbox.count(),
             'token': bool(env['TG_TOKEN']),
             'channel': env['TG_CHANNEL'],
