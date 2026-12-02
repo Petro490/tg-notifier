@@ -163,4 +163,5 @@ def create_app(environ=None):
 if __name__ == '__main__':
     load_dotenv()
     logging.basicConfig(level=logging.INFO)
-    create_app().run(host='127.0.0.1', port=int(os.environ.get('PORT', 8091)))
+    create_app().run(host=os.environ.get('HOST', '0.0.0.0'),
+                     port=int(os.environ.get('PORT', 8091)))
