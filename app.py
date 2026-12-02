@@ -22,7 +22,7 @@ LOG = logging.getLogger('tg-notifier')
 DEFAULTS = {
     'TG_API_BASE': 'https://api.telegram.org',
     'TG_TOKEN': '',
-    'TG_CHANNEL': '',
+    'TG_CHANNEL': '@finanalysthub',
     'WEBHOOK_SECRET': '',
     'OUTBOX_PATH': 'outbox.sqlite3',
     'ENABLE_WORKER': '1',
@@ -65,6 +65,10 @@ def render(event):
 def create_app(environ=None):
     env = dict(DEFAULTS)
     env.update({k: v for k, v in (environ or os.environ).items() if k in DEFAULTS})
+    if environ is None and not env['TG_TOKEN']:
+        env['TG_TOKEN'] = (os.environ.get('BOT_TOKEN')
+                           or os.environ.get('TELEGRAM_BOT_TOKEN')
+                           or os.environ.get('TOKEN') or '')
 
     outbox = Outbox(env['OUTBOX_PATH'])
     max_attempts = int(env['MAX_ATTEMPTS'])
