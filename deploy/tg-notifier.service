@@ -1,0 +1,20 @@
+[Unit]
+Description=tg-notifier: публикация событий сайта в Telegram
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/opt/tg-notifier
+EnvironmentFile=/opt/tg-notifier/.env
+ExecStart=/opt/tg-notifier/.venv/bin/gunicorn --bind 127.0.0.1:8091 --workers 1 --threads 4 "app:create_app()"
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/opt/tg-notifier
+
+[Install]
+WantedBy=multi-user.target

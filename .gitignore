@@ -1,0 +1,8 @@
+.env
+outbox.sqlite3
+outbox.sqlite3-wal
+outbox.sqlite3-shm
+__pycache__/
+*.pyc
+.venv/
+venv/
